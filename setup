@@ -3,28 +3,56 @@ set -e
 
 VENV_DIR=".venv"
 
-PYTHON=""
-for candidate in python3.12 python3.11 python3.10 python3.9 python3; do
-    if command -v "$candidate" >/dev/null 2>&1 && \
-       "$candidate" -c "import sys; exit(0 if sys.version_info >= (3, 9) else 1)" 2>/dev/null; then
-        PYTHON="$candidate"
-        break
+# ---------------------------------------------------------------------------
+# Prefer uv (https://docs.astral.sh/uv/) when available — it is significantly
+# faster than pip and natively understands pyproject.toml.
+# Install uv with:  curl -LsSf https://astral.sh/uv/install.sh | sh
+# ---------------------------------------------------------------------------
+if command -v uv >/dev/null 2>&1; then
+    # uv venv respects .python-version and requires-python in pyproject.toml.
+    uv venv "$VENV_DIR"
+    source "$VENV_DIR/bin/activate"
+
+    # Install the package in editable mode (reads pyproject.toml).
+    uv pip install -e . -q
+
+    # GPU: install the cuda12 JAX variant when an NVIDIA GPU is present.
+    if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+        echo "NVIDIA GPU detected; installing jax[cuda12]..."
+        uv pip install -U "jax[cuda12]" -q
     fi
-done
-if [ -z "$PYTHON" ]; then
-    echo "Python >= 3.9 is required." >&2
-    exit 1
-fi
 
-[ -d "$VENV_DIR" ] || "$PYTHON" -m venv "$VENV_DIR"
-source "$VENV_DIR/bin/activate"
+    # Apple Silicon: install the metal extra (requires Apple's PyPI index,
+    # which is configured in [tool.uv.sources] / [[tool.uv.index]] in
+    # pyproject.toml).  Run manually if needed:
+    #   uv pip install -e ".[metal]"
+else
+    # ---------------------------------------------------------------------------
+    # Fallback: plain venv + pip
+    # ---------------------------------------------------------------------------
+    PYTHON=""
+    for candidate in python3.12 python3.11 python3.10 python3.9 python3; do
+        if command -v "$candidate" >/dev/null 2>&1 && \
+           "$candidate" -c "import sys; exit(0 if sys.version_info >= (3, 9) else 1)" 2>/dev/null; then
+            PYTHON="$candidate"
+            break
+        fi
+    done
+    if [ -z "$PYTHON" ]; then
+        echo "Python >= 3.9 is required." >&2
+        exit 1
+    fi
 
-pip install --upgrade pip -q
-pip install -e . -q
+    [ -d "$VENV_DIR" ] || "$PYTHON" -m venv "$VENV_DIR"
+    source "$VENV_DIR/bin/activate"
 
-if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
-    echo "NVIDIA GPU detected; installing jax[cuda12]..."
-    pip install -U "jax[cuda12]" -q
+    pip install --upgrade pip -q
+    pip install -e . -q
+
+    if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+        echo "NVIDIA GPU detected; installing jax[cuda12]..."
+        pip install -U "jax[cuda12]" -q
+    fi
 fi
 
 needle --help

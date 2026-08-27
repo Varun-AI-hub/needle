@@ -37,3 +37,27 @@ build-backend = "setuptools.build_meta"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: end-to-end JAX build/finetune tests (init a tiny model)"]
+
+# ---------------------------------------------------------------------------
+# uv dependency groups (PEP 735) — dev/test tooling for contributors.
+# Install with: uv sync --group dev
+# ---------------------------------------------------------------------------
+[dependency-groups]
+dev = ["pytest", "pydantic"]
+
+# ---------------------------------------------------------------------------
+# uv configuration
+# ---------------------------------------------------------------------------
+
+# jax-metal is distributed by Apple on their own index, not PyPI.
+# When a user installs needle[metal], uv will resolve jax-metal from the
+# apple-pypi index defined below.
+[tool.uv.sources]
+jax-metal = { index = "apple-pypi" }
+
+[[tool.uv.index]]
+name = "apple-pypi"
+url = "https://pypi.apple.com/simple/"
+# explicit = true means uv only uses this index for packages that explicitly
+# declare it in [tool.uv.sources], preventing it from being used as a fallback.
+explicit = true

@@ -1,6 +1,21 @@
 @echo off
 set VENV_DIR=.venv
 
+rem ---------------------------------------------------------------------------
+rem Prefer uv (https://docs.astral.sh/uv/) when available.
+rem Install uv with:  winget install --id=astral-sh.uv
+rem ---------------------------------------------------------------------------
+where uv >nul 2>&1
+if %errorlevel% == 0 (
+    uv venv "%VENV_DIR%"
+    call "%VENV_DIR%\Scripts\activate.bat"
+    uv pip install -e . -q
+    goto done
+)
+
+rem ---------------------------------------------------------------------------
+rem Fallback: plain venv + pip
+rem ---------------------------------------------------------------------------
 set PYTHON_CMD=
 py -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>&1
 if %errorlevel% == 0 (
@@ -21,4 +36,5 @@ call "%VENV_DIR%\Scripts\activate.bat"
 python -m pip install --upgrade pip -q
 python -m pip install -e . -q
 
+:done
 needle --help
