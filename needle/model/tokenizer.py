@@ -1,7 +1,5 @@
 import os
 
-import sentencepiece as spm
-
 TOKENIZER_DIR = os.path.dirname(__file__)
 TOKENIZER_PREFIX = os.path.join(TOKENIZER_DIR, "tokenizer")
 
@@ -35,6 +33,7 @@ _HF_TOKENIZER_DIR = "tokenizer"
 class SANTokenizer:
 
     def __init__(self, model_path):
+        import sentencepiece as spm
         self.sp = spm.SentencePieceProcessor()
         self.sp.Load(model_path)
         self.model_path = model_path

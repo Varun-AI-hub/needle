@@ -7,8 +7,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .tokenizer import get_tokenizer, BOS_ID, EOS_ID, PAD_ID
-from .architecture import SimpleAttentionNetwork, TransformerConfig
+from .tokenizer import BOS_ID, EOS_ID, PAD_ID
 
 CHECKPOINT_FORMAT_VERSION = 2
 BUF_BUCKET = 128
@@ -59,6 +58,7 @@ def head_output_name(checkpoint, suffix):
 
 
 def load_checkpoint(path, return_run=False):
+    from .architecture import TransformerConfig
     if not os.path.exists(path):
         from huggingface_hub import hf_hub_download
         from huggingface_hub.errors import EntryNotFoundError
@@ -212,6 +212,8 @@ def generate(model, params, tokenizer, prompt, max_new_tokens=256, temperature=0
 
 
 def main(args):
+    from .architecture import SimpleAttentionNetwork
+    from .tokenizer import get_tokenizer
     params, config = load_checkpoint(args.checkpoint)
     model = SimpleAttentionNetwork(config)
     tokenizer = get_tokenizer(config.vocab_size)
