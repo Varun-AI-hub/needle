@@ -39,14 +39,8 @@ testpaths = ["tests"]
 markers = ["slow: end-to-end JAX build/finetune tests (init a tiny model)"]
 
 # ---------------------------------------------------------------------------
-# uv dependency groups (PEP 735) — dev/test tooling for contributors.
-# Install with: uv sync --group dev
-# ---------------------------------------------------------------------------
-[dependency-groups]
-dev = ["pytest", "pydantic"]
-
-# ---------------------------------------------------------------------------
 # uv configuration
+# Use `uv sync --extra test` (or `pip install -e ".[test]"`) for dev tooling.
 # ---------------------------------------------------------------------------
 
 # jax-metal is distributed by Apple on their own index, not PyPI.

@@ -10,7 +10,8 @@ VENV_DIR=".venv"
 # ---------------------------------------------------------------------------
 if command -v uv >/dev/null 2>&1; then
     # uv venv respects .python-version and requires-python in pyproject.toml.
-    uv venv "$VENV_DIR"
+    # --allow-existing skips the interactive prompt when .venv already exists.
+    uv venv --allow-existing "$VENV_DIR"
     source "$VENV_DIR/bin/activate"
 
     # Install the package in editable mode (reads pyproject.toml).
@@ -23,9 +24,9 @@ if command -v uv >/dev/null 2>&1; then
     fi
 
     # Apple Silicon: install the metal extra (requires Apple's PyPI index,
-    # which is configured in [tool.uv.sources] / [[tool.uv.index]] in
-    # pyproject.toml).  Run manually if needed:
-    #   uv pip install -e ".[metal]"
+    # configured in [tool.uv.sources] / [[tool.uv.index]] in pyproject.toml).
+    # uv pip ignores [tool.uv.sources]; use uv sync to honour the index:
+    #   uv sync --extra metal
 else
     # ---------------------------------------------------------------------------
     # Fallback: plain venv + pip

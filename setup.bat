@@ -7,9 +7,14 @@ rem Install uv with:  winget install --id=astral-sh.uv
 rem ---------------------------------------------------------------------------
 where uv >nul 2>&1
 if %errorlevel% == 0 (
-    uv venv "%VENV_DIR%"
+    uv venv --allow-existing "%VENV_DIR%"
     call "%VENV_DIR%\Scripts\activate.bat"
     uv pip install -e . -q
+    nvidia-smi >nul 2>&1
+    if %errorlevel% == 0 (
+        echo NVIDIA GPU detected; installing jax[cuda12]...
+        uv pip install -U "jax[cuda12]" -q
+    )
     goto done
 )
 
