@@ -99,6 +99,8 @@ def average_checkpoints(paths, out):
         return {k: to_fp16(v) if isinstance(v, dict) else v.astype(np.float16)
                 for k, v in t.items()}
 
+    if str(out).endswith(".pkl"):
+        out = str(out)[:-4] + ".safetensors"
     save_checkpoint(out, to_fp16(acc), meta["config"],
                     step=meta.get("step"),
                     run={**(meta.get("run") or {}), "averaged_from": steps})

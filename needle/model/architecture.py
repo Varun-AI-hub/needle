@@ -88,6 +88,7 @@ class TransformerConfig:
                 setattr(self, k, v)
         self.attn_dim = self.attn_dim or self.d_model
         self.engram_layers = tuple(self.engram_layers)
+        self.engram_orders = tuple(self.engram_orders)
 
     @property
     def jax_dtype(self):
