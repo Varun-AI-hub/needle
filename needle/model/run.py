@@ -1,3 +1,4 @@
+import json
 import os
 import pickle
 import re
@@ -6,6 +7,8 @@ import sys
 import jax
 import jax.numpy as jnp
 import numpy as np
+from safetensors import safe_open
+from safetensors.numpy import load_file, save_file
 
 from .tokenizer import get_tokenizer, BOS_ID, EOS_ID, PAD_ID
 from .architecture import SimpleAttentionNetwork, TransformerConfig
@@ -13,6 +16,62 @@ from .architecture import SimpleAttentionNetwork, TransformerConfig
 CHECKPOINT_FORMAT_VERSION = 2
 BUF_BUCKET = 128
 _decode_fn_cache = {}
+
+
+def _flatten_params(d, prefix=""):
+    """Recursively flatten a nested dict of arrays to a flat dict with dotted keys."""
+    out = {}
+    for k, v in d.items():
+        full_key = f"{prefix}.{k}" if prefix else k
+        if isinstance(v, dict):
+            out.update(_flatten_params(v, full_key))
+        else:
+            out[full_key] = np.asarray(v)
+    return out
+
+
+def _unflatten_params(flat):
+    """Rebuild a nested dict from a flat dict with dotted keys."""
+    out = {}
+    for key, val in flat.items():
+        parts = key.split(".")
+        d = out
+        for part in parts[:-1]:
+            d = d.setdefault(part, {})
+        d[parts[-1]] = val
+    return out
+
+
+def save_checkpoint(path, params, config, step=None, run=None):
+    """Save a checkpoint in safetensors format."""
+    flat = _flatten_params(params, prefix="params")
+    cfg_dict = config if isinstance(config, dict) else vars(config)
+    metadata = {
+        "format_version": json.dumps(CHECKPOINT_FORMAT_VERSION),
+        "config": json.dumps(cfg_dict),
+        "step": json.dumps(step),
+        "run": json.dumps(run or {}),
+    }
+    save_file(flat, path, metadata=metadata)
+
+
+def _load_checkpoint_file(path):
+    """Load a checkpoint dict from a safetensors or .pkl file."""
+    if str(path).endswith(".pkl"):
+        with open(path, "rb") as f:
+            return pickle.load(f)
+    tensors = load_file(path)
+    with safe_open(path, framework="numpy") as f:
+        meta = f.metadata()
+    prefix = "params."
+    params_flat = {k[len(prefix):]: v for k, v in tensors.items() if k.startswith(prefix)}
+    return {
+        "format_version": json.loads(meta.get("format_version", "null")),
+        "params": _unflatten_params(params_flat),
+        "config": json.loads(meta.get("config", "null")),
+        "step": json.loads(meta.get("step", "null")),
+        "run": json.loads(meta.get("run", "{}")),
+    }
 
 
 def average_checkpoints(paths, out):
@@ -28,8 +87,7 @@ def average_checkpoints(paths, out):
 
     scale = 1.0 / len(paths)
     for p in paths:
-        with open(p, "rb") as f:
-            ckpt = pickle.load(f)
+        ckpt = _load_checkpoint_file(p)
         if ckpt.get("format_version") != CHECKPOINT_FORMAT_VERSION:
             raise ValueError(f"{p} is not a format-v{CHECKPOINT_FORMAT_VERSION} checkpoint")
         acc = acc if acc is not None else {}
@@ -41,14 +99,9 @@ def average_checkpoints(paths, out):
         return {k: to_fp16(v) if isinstance(v, dict) else v.astype(np.float16)
                 for k, v in t.items()}
 
-    with open(out, "wb") as f:
-        pickle.dump({
-            "format_version": CHECKPOINT_FORMAT_VERSION,
-            "params": to_fp16(acc),
-            "config": meta["config"],
-            "step": meta.get("step"),
-            "run": {**(meta.get("run") or {}), "averaged_from": steps},
-        }, f)
+    save_checkpoint(out, to_fp16(acc), meta["config"],
+                    step=meta.get("step"),
+                    run={**(meta.get("run") or {}), "averaged_from": steps})
     print(f"Averaged {len(paths)} checkpoints (steps {steps}) -> {out}")
 
 
@@ -80,8 +133,7 @@ def load_checkpoint(path, return_run=False):
                 err = e
         else:
             raise err
-    with open(path, "rb") as f:
-        ckpt = pickle.load(f)
+    ckpt = _load_checkpoint_file(path)
     version = ckpt.get("format_version") if isinstance(ckpt, dict) else None
     if version != CHECKPOINT_FORMAT_VERSION:
         raise ValueError(

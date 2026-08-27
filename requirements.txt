@@ -4,4 +4,5 @@ jax
 jaxlib
 flax
 optax
+safetensors
 sentencepiece

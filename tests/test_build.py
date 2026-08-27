@@ -37,15 +37,13 @@ def test_build_at_two_bits(tiny_checkpoint, tmp_path):
 
 
 def test_export_round_trips_a_projection(tiny_checkpoint, tmp_path):
-    import pickle
     import numpy as np
+    from needle.model.run import load_checkpoint
     from needle.model.export import write_export, read_export
-    from needle.model.architecture import TransformerConfig, effective_kv_window
+    from needle.model.architecture import effective_kv_window
     from needle.model.tokenizer import get_tokenizer
 
-    with open(tiny_checkpoint, "rb") as handle:
-        ckpt = pickle.load(handle)
-    params, config = ckpt["params"], TransformerConfig(**ckpt["config"])
+    params, config = load_checkpoint(tiny_checkpoint)
 
     out = str(tmp_path / "rt.cact")
     write_export(params, config, out, bits=4,

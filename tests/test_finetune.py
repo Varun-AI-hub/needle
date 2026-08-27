@@ -1,6 +1,5 @@
 import json
 import os
-import pickle
 import types
 
 import pytest
@@ -36,15 +35,15 @@ def test_finetune_writes_adapter(tiny_checkpoint, tmp_path):
 
     data = tmp_path / "data.jsonl"
     _write_data(data)
-    out = tmp_path / "adapter.pkl"
+    out = tmp_path / "adapter.safetensors"
     progress = []
     finetune_local(_finetune_args(data, tiny_checkpoint, out, tmp_path / "ck"),
                    progress=progress.append)
 
     assert any("loss" in m for m in progress)
     assert out.exists()
-    with open(out, "rb") as handle:
-        adapter = pickle.load(handle)
+    from needle.model.finetune import _load_lora_adapter
+    adapter = _load_lora_adapter(str(out))
     assert adapter["rank"] == 4
     assert abs(adapter["scale"] - 2.0) < 1e-6
     assert adapter["base"] == tiny_checkpoint
@@ -59,7 +58,7 @@ def test_finetune_then_build_merges(tiny_checkpoint, tmp_path):
 
     data = tmp_path / "data.jsonl"
     _write_data(data)
-    adapter = tmp_path / "adapter.pkl"
+    adapter = tmp_path / "adapter.safetensors"
     finetune_local(_finetune_args(data, tiny_checkpoint, adapter, tmp_path / "ck"))
 
     out = str(tmp_path / "merged.cact")

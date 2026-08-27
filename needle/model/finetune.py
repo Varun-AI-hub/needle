@@ -1,7 +1,6 @@
 import concurrent.futures
 import json
 import os
-import pickle
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +12,8 @@ if sys.platform == "darwin":
     os.environ.setdefault("ENABLE_PJRT_COMPATIBILITY", "1")
 
 import numpy as np
+from safetensors import safe_open
+from safetensors.numpy import load_file, save_file
 
 from .tokenizer import (
     get_tokenizer, BOS_ID, EOS_ID, PAD_ID,
@@ -22,6 +23,54 @@ from .tokenizer import (
 
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "gate_proj", "out_proj")
 DEFAULT_BASE = "checkpoints/needle2.pkl"
+
+
+def _save_lora_adapter(path, lora, scale, base, rank):
+    """Save a LoRA adapter in safetensors format.
+
+    ``lora`` is a dict mapping tuple-paths to {"A": array, "B": array}.
+    """
+    tensors = {}
+    for p, v in lora.items():
+        key = "/".join(p)
+        tensors[f"lora_a.{key}"] = np.asarray(v["A"])
+        tensors[f"lora_b.{key}"] = np.asarray(v["B"])
+    metadata = {
+        "scale": json.dumps(float(scale)),
+        "base": json.dumps(str(base)),
+        "rank": json.dumps(int(rank)),
+    }
+    save_file(tensors, path, metadata=metadata)
+
+
+def _load_lora_adapter(path):
+    """Load a LoRA adapter from a safetensors or .pkl file.
+
+    Returns a dict with keys "lora", "scale", "base", "rank" — the same
+    shape as the old pickle format so callers need no changes.
+    """
+    if str(path).endswith(".pkl"):
+        import pickle
+        with open(path, "rb") as f:
+            return pickle.load(f)
+    tensors = load_file(path)
+    with safe_open(path, framework="numpy") as f:
+        meta = f.metadata()
+    lora = {}
+    for key, arr in tensors.items():
+        if key.startswith("lora_a."):
+            param_key = key[len("lora_a."):]
+            lora.setdefault(param_key, {})["A"] = arr
+        elif key.startswith("lora_b."):
+            param_key = key[len("lora_b."):]
+            lora.setdefault(param_key, {})["B"] = arr
+    return {
+        "lora": lora,
+        "scale": json.loads(meta["scale"]),
+        "base": json.loads(meta["base"]),
+        "rank": json.loads(meta["rank"]),
+    }
+
 
 OPENROUTER_URL = os.environ.get(
     "OPENROUTER_URL", "https://openrouter.ai/api/v1/chat/completions"
@@ -387,15 +436,10 @@ def finetune_local(args, progress=None):
             emit(f"  {'epoch':<9} {epoch + 1}/{args.epochs}  loss {last:.4f}")
 
     os.makedirs(args.checkpoint_dir, exist_ok=True)
-    out = args.out or os.path.join(args.checkpoint_dir, "needle_lora.pkl")
-    with open(out, "wb") as handle:
-        pickle.dump({
-            "lora": {"/".join(p): {"A": np.asarray(v["A"]), "B": np.asarray(v["B"])}
-                     for p, v in lora.items()},
-            "scale": float(scale),
-            "base": base_path,
-            "rank": args.lora_rank,
-        }, handle)
+    out = args.out or os.path.join(args.checkpoint_dir, "needle_lora.safetensors")
+    if str(out).endswith(".pkl"):
+        out = str(out)[:-4] + ".safetensors"
+    _save_lora_adapter(out, lora, scale, base_path, args.lora_rank)
     print(f"  {'adapter':<9} {out}")
     print(f"  {'next':<9} needle build {base_path} --lora {out}")
     print(f"  {'note':<9} confidence reports None with tuned weights; the head is not tuned")
@@ -410,8 +454,7 @@ def build_main(args):
     params, config, _ = load_checkpoint(args.checkpoint, return_run=True)
 
     if args.lora:
-        with open(args.lora, "rb") as handle:
-            adapter = pickle.load(handle)
+        adapter = _load_lora_adapter(args.lora)
         lora = {tuple(key.split("/")): {"A": jnp.asarray(v["A"]), "B": jnp.asarray(v["B"])}
                 for key, v in adapter["lora"].items()}
         params = merge_lora(params, lora, adapter["scale"])

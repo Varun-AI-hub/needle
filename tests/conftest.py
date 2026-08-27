@@ -1,5 +1,4 @@
 import os
-import pickle
 
 import pytest
 
@@ -38,8 +37,7 @@ def tiny_checkpoint(tmp_path_factory):
     params = model.init(jax.random.PRNGKey(0), jnp.ones((1, 8), jnp.int32))["params"]
     params = jax.tree_util.tree_map(lambda x: np.asarray(x), params)
 
-    path = tmp_path_factory.mktemp("ckpt") / "tiny.pkl"
-    with open(path, "wb") as handle:
-        pickle.dump({"format_version": 2, "params": params,
-                     "config": dict(vars(config))}, handle)
+    from needle.model.run import save_checkpoint
+    path = tmp_path_factory.mktemp("ckpt") / "tiny.safetensors"
+    save_checkpoint(str(path), params, dict(vars(config)))
     return str(path)
